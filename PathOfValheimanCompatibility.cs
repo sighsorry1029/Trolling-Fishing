@@ -36,7 +36,6 @@ internal static class PathOfValheimanCompatibility
     // methods, metadata tokens, assembly versions and MVIDs are not fingerprint inputs.
     private static readonly Dictionary<string, string> NativeContract = new()
     {
-        [FisherType + "::get_S"] = "0EF80F29F6654F5D744DE08EAF427C2C065DA450A2192E70380C2C2E2FA43C96",
         [FisherType + "::Has"] = "920B7205BC460BA6D3C3633C27D29C0A7B917B9B2C47DF952AFDECAAC2CC0A06",
         [FisherType + "::BaitOf"] = "1F25C392D5683F000658083281A7106A49AAB0451FED12B30FCA4C0C02CE1012",
         [FisherType + "::NoBait"] = "A492571ACCC6DB9791B7943DBFD673C2D36FEDA199FB99ACAD3460E4084EF5BE",
@@ -309,21 +308,40 @@ internal static class PathOfValheimanCompatibility
         RequireConstant(assembly, "PassiveTree.Stat", "RefundChance", 561);
         RequireConstant(assembly, "PassiveTree.Stat", "BaitSaveChance", 595);
         RequireConstant(assembly, "PassiveTree.Subject", "Bait", 127);
+
+        // PoV's newer Stats property can select stats for the current player's
+        // equipment context. Let CastsFree use PoV's selection at each cast.
+        TypeDefinition progress = definition.MainModule.GetType("PassiveTree.Progress") ?? throw new TypeLoadException("PassiveTree.Progress");
+        if (progress.Properties.Any(p => p.Name == "Stats"))
+        {
+            CheckMethod(FisherType + "::get_S", "6D48C6B456A75D9C37311493E35FC8ED6F8C4EB2949928ADD066D6F804A7F31A");
+            CheckMethod("PassiveTree.Progress::get_Stats", "CB83A4656736DAD108B7AA8794313D825A0AF23A60323264C4DB1601C456AE33");
+            CheckMethod("PassiveTree.Gems.SkillLens::StatsFor", "460DC914C5E5042C107A351EC9D8A73AB78B3A3BC1934776ECEF0339D0A039BA");
+        }
+        else
+        {
+            CheckMethod(FisherType + "::get_S", "0EF80F29F6654F5D744DE08EAF427C2C065DA450A2192E70380C2C2E2FA43C96");
+        }
         foreach (KeyValuePair<string, string> entry in NativeContract)
         {
-            int separator = entry.Key.IndexOf("::", StringComparison.Ordinal);
-            string typeName = entry.Key.Substring(0, separator);
-            string methodName = entry.Key.Substring(separator + 2);
+            CheckMethod(entry.Key, entry.Value);
+        }
+
+        void CheckMethod(string key, string expected)
+        {
+            int separator = key.IndexOf("::", StringComparison.Ordinal);
+            string typeName = key.Substring(0, separator);
+            string methodName = key.Substring(separator + 2);
             TypeDefinition type = definition.MainModule.GetType(typeName) ?? throw new TypeLoadException(typeName);
             MethodDefinition method = type.Methods.Single(m => m.Name == methodName);
-            if (!method.HasBody || !string.Equals(Fingerprint(method), entry.Value, StringComparison.Ordinal))
+            if (!method.HasBody || !string.Equals(Fingerprint(method), expected, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("the Native Bait behavior contract changed: " + entry.Key);
+                throw new InvalidOperationException("the Native Bait behavior contract changed: " + key);
             }
 
-            Type runtimeType = assembly.GetType(typeName.Replace('/', '+'), throwOnError: true)!;
-            MethodInfo runtimeMethod = runtimeType.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly).Single(m => m.Name == methodName);
-            ContractMethods.Add(runtimeMethod);
+            // The file and loaded module were matched above. Resolve the exact
+            // verified method (instance or static) for active Harmony checks.
+            ContractMethods.Add((MethodInfo)assembly.ManifestModule.ResolveMethod(method.MetadataToken.ToInt32()));
         }
     }
 

@@ -86,6 +86,14 @@ internal static class PathOfValheimanContractProbe
         Verify(pov);
         Check(true, "supplied unmodified PoV passes the production contract");
 
+        bool usesStatsProperty;
+        using (AssemblyDefinition definition = AssemblyDefinition.ReadAssembly(povPath, new ReaderParameters { InMemory = true }))
+        {
+            // Select the tests by the actual read path, not the plugin version.
+            usesStatsProperty = Method(definition, "PassiveTree.CraftFisher", "get_S").Body.Instructions
+                .Any(i => i.Operand is MethodReference method && method.DeclaringType.FullName == "PassiveTree.Progress" && method.Name == "get_Stats");
+        }
+
         Mutated(povPath, scratch, "unrelated-metadata", definition =>
         {
             definition.MainModule.Mvid = Guid.NewGuid();
@@ -131,7 +139,29 @@ internal static class PathOfValheimanContractProbe
             definition.MainModule.GetType("PassiveTree.Stat").Fields.Single(f => f.Name == "NativeBait").Constant = 657;
         }, false);
 
-        PatchCompleteness(pov);
+        NullStatSource(povPath, scratch, "fisher-stat-source", "PassiveTree.CraftFisher", "get_S");
+        if (usesStatsProperty)
+        {
+            NullStatSource(povPath, scratch, "progress-stat-source", "PassiveTree.Progress", "get_Stats");
+            NullStatSource(povPath, scratch, "skill-lens-stat-source", "PassiveTree.Gems.SkillLens", "StatsFor");
+        }
+
+        PatchCompleteness(pov, usesStatsProperty);
+    }
+
+    private static void NullStatSource(string source, string scratch, string label, string type, string name)
+    {
+        Mutated(source, scratch, label, definition =>
+        {
+            MethodDefinition method = Method(definition, type, name);
+            string before = Fingerprint(method);
+            method.Body.ExceptionHandlers.Clear();
+            method.Body.Variables.Clear();
+            method.Body.Instructions.Clear();
+            method.Body.Instructions.Add(Instruction.Create(OpCodes.Ldnull));
+            method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+            Check(Fingerprint(method) != before, type + "." + name + " stat-source change changes production fingerprint");
+        }, false);
     }
 
     private static void Mutated(string source, string scratch, string label, Action<AssemblyDefinition> mutate, bool allowed)
@@ -173,7 +203,7 @@ internal static class PathOfValheimanContractProbe
         verify.Invoke(null, new object[] { assembly });
     }
 
-    private static void PatchCompleteness(Assembly pov)
+    private static void PatchCompleteness(Assembly pov, bool usesStatsProperty)
     {
         Verify(pov);
         Set("_initialized", true);
@@ -238,6 +268,23 @@ internal static class PathOfValheimanContractProbe
         Check(!(bool)validate.Invoke(null, null), "runtime patch on a verified helper is rejected");
         PatchManager.ToPatchInfo(helper).RemovePrefix("test.helper.change");
         Check((bool)validate.Invoke(null, null), "helper patch removal restores the contract");
+        if (usesStatsProperty)
+        {
+            MethodInfo stats = pov.GetType("PassiveTree.Progress", true).GetMethod("get_Stats", All);
+            if (stats == null || stats.IsStatic) throw new InvalidOperationException("Expected the instance Progress.Stats getter");
+            PatchInfo statsInfo = PatchManager.ToPatchInfo(stats);
+            try
+            {
+                AddRegistration(statsInfo, "test.stat.source.change", false,
+                    new HarmonyMethod(typeof(PathOfValheimanContractProbe).GetMethod("Noop", All)));
+                Check(!(bool)validate.Invoke(null, null), "runtime patch metadata on the instance Progress.Stats getter is rejected");
+            }
+            finally
+            {
+                statsInfo.RemovePrefix("test.stat.source.change");
+            }
+            Check((bool)validate.Invoke(null, null), "instance getter patch removal restores the contract");
+        }
         foreach (Spec spec in specs)
         {
             PatchInfo info = PatchManager.ToPatchInfo(spec.Target);

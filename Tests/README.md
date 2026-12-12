@@ -1,5 +1,19 @@
 # Storage regression checks
 
+## Path of Valheiman Native Bait (2026-12-11)
+
+The reported log loaded PoV 7.5.3. The DLL supplied from the same profile was
+7.5.4. Both read the player's active stats through `Progress.Stats`, which uses
+`SkillLens.StatsFor(player)` when applicable and otherwise returns the live stats.
+
+The [contract probe](PoVContract/PathOfValheimanContractProbe.cs) passed 43 checks
+on each original DLL with the final Debug mod in Valheim's Mono runtime. It checks
+that changes to each of the three stat accessors and Harmony patches on the instance
+getter are rejected. The earlier field-based path passed 37 checks on PoV 6.0.16.
+The [casting harness](NativeBait/README.md) passed all 19 free and paid casting checks.
+In-game verification still needs multi-line casts with the talent enabled and
+disabled. Check physical bait counts after retrieval on a host and a connected client.
+
 ## Valheim 1.0.30 follow-up (2026-11-26)
 
 The reported startup exception comes from CaptainValheim 1.1.1's transpiler of
