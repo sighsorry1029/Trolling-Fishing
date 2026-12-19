@@ -1,5 +1,21 @@
 # Storage regression checks
 
+## Path of Valheiman 7.6.2 and Native Bait
+
+PoV's `Attack_UseAmmo.Prefix` now takes `ref ammoItem` and checks `__runOriginal`.
+The [Mono probe](PoVContract/PathOfValheimanContractProbe.cs) calls its early return
+with both possible previous results. It also checks that the final mod rejects a
+bypassed guard or an incorrectly named Harmony argument. The original 7.6.2 DLL
+from `povtest` passed 47 checks. Earlier PoV builds 7.5.7 and 7.5.4 passed 43 each,
+and 6.0.16 passed 37. The [casting harness](NativeBait/README.md) passed 23 checks.
+
+The merged Debug DLL passed the client and dedicated server game contract checks
+against Valheim 1.0.32 and all 22 ServerSync buffer checks per role. A local
+GameTest Pair with TrollingFishing alone verified world entry, receipt of 15
+settings, matching world IDs, an RPC round trip and disconnect. The PoV checks
+run separately in Mono. Casting and retrieving lines with both mods in a game
+world still need verification.
+
 ## Path of Valheiman Native Bait (2026-12-11)
 
 The reported log loaded PoV 7.5.3. The DLL supplied from the same profile was

@@ -86,6 +86,33 @@ internal static class PathOfValheimanContractProbe
         Verify(pov);
         Check(true, "supplied unmodified PoV passes the production contract");
 
+        MethodInfo useAmmo = pov.GetType("PassiveTree.CraftFisher+Attack_UseAmmo", true).GetMethod("Prefix", All);
+        if (useAmmo.GetParameters().Length == 4)
+        {
+            // The guarded prefix must return before touching the attack, even when the
+            // previous prefix supplied a valid item. Exercise the actual PoV method.
+            Type itemType = useAmmo.GetParameters()[1].ParameterType.GetElementType();
+            object ammo = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(itemType);
+            foreach (bool result in new[] { false, true })
+            {
+                object[] args = { null, ammo, result, false };
+                bool runOriginal = (bool)useAmmo.Invoke(null, args);
+                Check(!runOriginal && ReferenceEquals(args[1], ammo) && (bool)args[2] == result,
+                    "PoV preserves prior UseAmmo output for result=" + result);
+            }
+
+            Mutated(povPath, scratch, "ignored-use-ammo-cancellation", definition =>
+            {
+                MethodDefinition prefix = Method(definition, "PassiveTree.CraftFisher/Attack_UseAmmo", "Prefix");
+                prefix.Body.Instructions.First(i => i.OpCode == OpCodes.Ldarg_3).OpCode = OpCodes.Ldc_I4_1;
+            }, false);
+            Mutated(povPath, scratch, "wrong-use-ammo-binding", definition =>
+            {
+                MethodDefinition prefix = Method(definition, "PassiveTree.CraftFisher/Attack_UseAmmo", "Prefix");
+                prefix.Parameters[3].Name = "__result";
+            }, false);
+        }
+
         bool usesStatsProperty;
         using (AssemblyDefinition definition = AssemblyDefinition.ReadAssembly(povPath, new ReaderParameters { InMemory = true }))
         {

@@ -245,17 +245,24 @@ internal static class MultiLineFishingSystem
         if (!FishingOverrideSystem.IsFishingRod(attack.GetWeapon())) return true;
         Humanoid owner = FishingGameAccess.AttackCharacter(attack);
         bool multiLine = IsActiveMultiLineAttack(attack);
-        bool plannedFree = multiLine && AmmoSelectionStates.TryGetValue(owner, out AmmoSelectionState planned) &&
-            ReferenceEquals(planned.Weapon, attack.GetWeapon()) && !planned.IsExpired && planned.FreeBait;
-
-        if (!runOriginal && result && PathOfValheimanCompatibility.IsNativeAmmo(attack, ammo))
+        // A canceled attack or a completed single cast belongs to the earlier prefix.
+        // A successful multi-line cast still needs proof before we can skip bait for every line.
+        if (!runOriginal && (!result || !multiLine))
         {
-            if (multiLine && !PathOfValheimanCompatibility.ValidateNativeBaitPatches())
+            if (multiLine) ForgetAmmoSelection(owner);
+            return true;
+        }
+
+        if (!runOriginal && PathOfValheimanCompatibility.IsNativeAmmo(attack, ammo))
+        {
+            if (!PathOfValheimanCompatibility.ValidateNativeBaitPatches())
                 return RejectNativeBaitCast(owner, ref result);
             NativeBaitCasts.Add(attack, new NativeBaitCast(ammo));
             return true;
         }
 
+        bool plannedFree = multiLine && AmmoSelectionStates.TryGetValue(owner, out AmmoSelectionState? planned) &&
+            ReferenceEquals(planned.Weapon, attack.GetWeapon()) && !planned.IsExpired && planned.FreeBait;
         bool known = PathOfValheimanCompatibility.TryGetFreeCast(owner, attack.GetWeapon(), out bool freeNow);
         if (plannedFree || (multiLine && !known) || (known && freeNow))
             return RejectNativeBaitCast(owner, ref result);

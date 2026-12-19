@@ -10,12 +10,12 @@ This isolated .NET 10 console project links the actual `MultiLineFishingSystem.c
 and `FishingRodBagAmmo.Patches.cs`. It has no game installation, package, deployment,
 or production-project reference. A failed assertion produces exit code 1.
 
-The 19 checks cover two, three, and ten free or paid lines; preservation of incoming
-ammo/result values; successful and rejected foreign-prefix transactions; a handled
-bag transaction; free/paid transitions; missing generated bait; unknown/partial
-contracts at preflight, ammo receipt, and projectile burst; and receipt isolation
-between attacks. The burst checks execute the production branching, count, and loop
-and observe its external reservation and marker calls.
+The 23 checks cover free and paid casts with two, three, and ten lines. They exercise
+bag consumption, changes to Native Bait, missing generated bait, failed checks at
+each casting stage, and isolation between attacks. With Native Bait active, an
+earlier prefix can complete a single cast or cancel either type of cast. A different
+item cannot authorize free additional lines. The burst checks execute the production
+loop and observe its reservation and marker calls.
 
 `GameStubs.cs` supplies boundary doubles. It does not copy the casting implementation.
 The PoV adapter returns controlled contract states. The physical reservation boundary

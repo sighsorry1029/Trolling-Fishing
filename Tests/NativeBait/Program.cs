@@ -25,6 +25,10 @@ internal static class Program
             ("unhandled bag lookup preserves incoming result and ammo", PassThrough),
             ("another successful prefix retains result and ammo", OtherPrefix),
             ("another rejected prefix retains rejection and ammo", OtherRejection),
+            ("Native Bait preserves a completed single cast from another prefix", CompletedSingleCast),
+            ("Native Bait respects an earlier single cast cancellation", () => CanceledCast(false)),
+            ("Native Bait respects an earlier multi-line cancellation", () => CanceledCast(true)),
+            ("a foreign item cannot confirm a free multi-line cast", ForeignFreeCast),
             ("bag transaction publishes its own result and ammo", BagTransaction),
             ("planned free changing to paid is rejected before bag consumption", FreeToPaid),
             ("paid plan changing to native free commits free receipt", PaidToFree),
@@ -158,6 +162,33 @@ internal static class Program
         var original = new ItemDrop.ItemData();
         var output = Use(original, false, false);
         Check(output.RunOriginal && !output.Result && ReferenceEquals(output.Ammo, original) && Boundary.BagUseCalls == 0, "Another prefix's cancellation was replaced.");
+    }
+
+    private static void CompletedSingleCast()
+    {
+        _player.Secondary = false;
+        Compatibility.Free = true;
+        OtherPrefix();
+        Check(_player.Messages.Count == 0, "A completed cast produced a compatibility warning.");
+    }
+
+    private static void CanceledCast(bool multiLine)
+    {
+        _player.Secondary = multiLine;
+        if (multiLine) Prepare(true);
+        else Compatibility.Free = true;
+        OtherRejection();
+        Check(_player.Messages.Count == 0, "A canceled cast produced a compatibility warning.");
+    }
+
+    private static void ForeignFreeCast()
+    {
+        Prepare(true);
+        var otherAmmo = new ItemDrop.ItemData();
+        var output = Use(otherAmmo, true, false);
+        Check(!output.RunOriginal && !output.Result && ReferenceEquals(output.Ammo, otherAmmo) &&
+              Boundary.BagUseCalls == 0 && Boundary.ReserveCalls == 0,
+              "A foreign item was accepted as native bait or triggered extra consumption.");
     }
 
     private static void BagTransaction()

@@ -46,7 +46,6 @@ internal static class PathOfValheimanCompatibility
         [FisherType + "::Free"] = "6EE3AD64D74C41E59DDFBD5FF92A2D04613B0B85F274260E6C05CDC2C0CB68D2",
         [FisherType + "/Attack_HaveAmmo::Prefix"] = "63E789937DBA6998AE0371BF37419F32532B9C83DBF44AF4ADBB439C964F3711",
         [FisherType + "/Attack_EquipAmmo::Prefix"] = "821259E34E5FD705835DDFFF3114E6E1D2B0B9528C1EAE951568A41F2812E93F",
-        [FisherType + "/Attack_UseAmmo::Prefix"] = "66BD4E6BFDD5CE29A6CFC3B43353A457CFD3A74037469A798420DA06956A2E75",
         [FisherType + "/Float_Setup::Postfix"] = "13FFD795B8BDBD05A919078F3D044A7BCB339B745201BCD68D575849DBB44FD7",
         [FisherType + "/Fish_TestBate::Prefix"] = "35B0D6B48414812F610E1F1C85629C33D883CCB9073AED69D5530489B6A517BA",
         [FisherType + "/Float_ReturnBait::Prefix"] = "2C020FDA0AF20DFC81BA00FD0E0EBFEDED58DDADE22971CDEE3A221455DC53D5",
@@ -322,19 +321,34 @@ internal static class PathOfValheimanCompatibility
         {
             CheckMethod(FisherType + "::get_S", "0EF80F29F6654F5D744DE08EAF427C2C065DA450A2192E70380C2C2E2FA43C96");
         }
+
+        // PoV now preserves earlier prefixes' outputs when __runOriginal is false.
+        // Both reviewed bodies publish the same native item on a successful cast.
+        MethodDefinition useAmmo = CheckMethod(FisherType + "/Attack_UseAmmo::Prefix",
+            "694D5DA5C9528127CEB75243564AFE9AAAA5D1B79D54968769A428B2BD15153B",
+            "66BD4E6BFDD5CE29A6CFC3B43353A457CFD3A74037469A798420DA06956A2E75");
+        // Harmony binds by name. Cecil's method signature omits names and ref/out attributes.
+        var args = useAmmo.Parameters;
+        if (args[0].Name != "__instance" || args[1].Name != "ammoItem" || args[2].Name != "__result" ||
+            (args.Count == 4 && (args[3].Name != "__runOriginal" || args[1].IsOut)))
+        {
+            throw new InvalidOperationException("the Native Bait UseAmmo prefix bindings changed");
+        }
+
         foreach (KeyValuePair<string, string> entry in NativeContract)
         {
             CheckMethod(entry.Key, entry.Value);
         }
 
-        void CheckMethod(string key, string expected)
+        MethodDefinition CheckMethod(string key, string expected, string? alternate = null)
         {
             int separator = key.IndexOf("::", StringComparison.Ordinal);
             string typeName = key.Substring(0, separator);
             string methodName = key.Substring(separator + 2);
             TypeDefinition type = definition.MainModule.GetType(typeName) ?? throw new TypeLoadException(typeName);
             MethodDefinition method = type.Methods.Single(m => m.Name == methodName);
-            if (!method.HasBody || !string.Equals(Fingerprint(method), expected, StringComparison.Ordinal))
+            string actual = method.HasBody ? Fingerprint(method) : string.Empty;
+            if (actual != expected && actual != alternate)
             {
                 throw new InvalidOperationException("the Native Bait behavior contract changed: " + key);
             }
@@ -342,6 +356,7 @@ internal static class PathOfValheimanCompatibility
             // The file and loaded module were matched above. Resolve the exact
             // verified method (instance or static) for active Harmony checks.
             ContractMethods.Add((MethodInfo)assembly.ManifestModule.ResolveMethod(method.MetadataToken.ToInt32()));
+            return method;
         }
     }
 
@@ -404,7 +419,7 @@ internal static class PathOfValheimanCompatibility
         if (!_nativeWarning)
         {
             _nativeWarning = true;
-            WriteWarning("Path of Valheiman Native Bait integration is unavailable; free multi-line casts must be stopped before bait consumption. " + reason);
+            WriteWarning("Path of Valheiman Native Bait check failed. Multi-line casting is blocked before bait consumption. " + reason);
         }
     }
 

@@ -69,7 +69,7 @@ The proxy container is created only around crafting/cooking lookup contexts and 
 
 ### Path of Valheiman compatibility
 
-In Path of Valheiman 7.5.3 and 7.5.4, multi-line casting follows PoV's Native Bait decision for the player's active stats. When the cast is free, every line uses PoV's generated bait and leaves physical bait untouched. TrollingFishing checks the bait logic and active patches before casting. If it finds an unfamiliar implementation, it stops the multi-line cast before consuming bait.
+With Path of Valheiman's Native Bait, every line in a free cast uses the bait PoV generates. Your inventory and fishing bag keep their bait. TrollingFishing recognizes PoV's updated bait handling in 7.6.2. If it cannot verify how PoV handles bait, it stops multi-line casting before consuming any bait.
 
 PoV's trash and loot-filter windows retain input control, and a canceled inventory close keeps the fishing bag open. Draw stamina cost uses the game's getter so PoV's cost effects apply. Deep Cast, bite modifiers, and catch metadata run before TrollingFishing's corresponding calculations. PoV's vanilla-skill freeze policy remains in effect, including its effect on bag capacity and fishing bonuses.
 
