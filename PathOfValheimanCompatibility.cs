@@ -48,9 +48,7 @@ internal static class PathOfValheimanCompatibility
         [FisherType + "/Attack_EquipAmmo::Prefix"] = "821259E34E5FD705835DDFFF3114E6E1D2B0B9528C1EAE951568A41F2812E93F",
         [FisherType + "/Float_Setup::Postfix"] = "13FFD795B8BDBD05A919078F3D044A7BCB339B745201BCD68D575849DBB44FD7",
         [FisherType + "/Fish_TestBate::Prefix"] = "35B0D6B48414812F610E1F1C85629C33D883CCB9073AED69D5530489B6A517BA",
-        [FisherType + "/Float_ReturnBait::Prefix"] = "2C020FDA0AF20DFC81BA00FD0E0EBFEDED58DDADE22971CDEE3A221455DC53D5",
-        ["PassiveTree.Fishing/FishingFloat_SetCatch::Prefix"] = "5C5858E57F9CDF05D9442F6A3C71EFF12C079D3E9C1424F74E6C930EE172E0F2",
-        ["PassiveTree.Fishing/FishingFloat_SetCatch::Postfix"] = "A785E3050A364EA8F94860D6A7B37EF65D7340C0D900864B4C9DA08CC1413FC3"
+        [FisherType + "/Float_ReturnBait::Prefix"] = "2C020FDA0AF20DFC81BA00FD0E0EBFEDED58DDADE22971CDEE3A221455DC53D5"
     };
 
     internal static void Initialize()
@@ -333,6 +331,19 @@ internal static class PathOfValheimanCompatibility
             (args.Count == 4 && (args[3].Name != "__runOriginal" || args[1].IsOut)))
         {
             throw new InvalidOperationException("the Native Bait UseAmmo prefix bindings changed");
+        }
+
+        // Both refund paths exclude free bait. PoV 7.6.5 calls Subjects.Of(Subject.Bait)
+        // directly where the earlier overload took a one-element params array.
+        var catchPrefix = CheckMethod("PassiveTree.Fishing/FishingFloat_SetCatch::Prefix",
+            "5C5858E57F9CDF05D9442F6A3C71EFF12C079D3E9C1424F74E6C930EE172E0F2").Parameters;
+        var catchPostfix = CheckMethod("PassiveTree.Fishing/FishingFloat_SetCatch::Postfix",
+            "C3357EC5DE608C05C846C287E674DE5D6D1026D6C7CD51F02787A4C2DC0185DF",
+            "A785E3050A364EA8F94860D6A7B37EF65D7340C0D900864B4C9DA08CC1413FC3").Parameters;
+        if (catchPrefix[0].Name != "__instance" || catchPrefix[1].Name != "__state" || !catchPrefix[1].IsOut ||
+            catchPostfix[0].Name != "__instance" || catchPostfix[1].Name != "fish" || catchPostfix[2].Name != "__state")
+        {
+            throw new InvalidOperationException("the Native Bait SetCatch patch bindings changed");
         }
 
         foreach (KeyValuePair<string, string> entry in NativeContract)

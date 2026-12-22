@@ -1,5 +1,20 @@
 # Storage regression checks
 
+## Path of Valheiman 7.6.5 and bait refunds
+
+PoV 7.6.5 calls `Subjects.Of(Subject)` in `FishingFloat_SetCatch.Postfix`.
+The [Mono probe](PoVContract/PathOfValheimanContractProbe.cs) confirmed that
+the new overload and the earlier array overload produce the same filter for
+`Subject.Bait`. The merged Debug DLL rejected an inverted free-bait check,
+a renamed `__state` parameter and a missing refund postfix.
+
+The original 7.6.5 DLL from `fgfff` passed 53 checks. Versions 7.6.4 and 7.6.2
+passed 52 each, 7.5.7 passed 48 and 6.0.16 passed 42. The casting harness passed
+23 checks and the UI and Harmony probe passed 16. The client and dedicated
+server game contract checks passed. These tests use isolated processes and
+synthetic patch registrations. In-game casting, ownership and refunds with both
+mods still need verification.
+
 ## Path of Valheiman 7.6.2 and Native Bait
 
 PoV's `Attack_UseAmmo.Prefix` now takes `ref ammoItem` and checks `__runOriginal`.

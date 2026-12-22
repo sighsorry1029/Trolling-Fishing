@@ -86,6 +86,21 @@ internal static class PathOfValheimanContractProbe
         Verify(pov);
         Check(true, "supplied unmodified PoV passes the production contract");
 
+        Type subjects = pov.GetType("PassiveTree.Subjects", true);
+        Type subject = pov.GetType("PassiveTree.Subject", true);
+        MethodInfo single = subjects.GetMethod("Of", All, null, new[] { subject }, null);
+        if (single != null)
+        {
+            object bait = Enum.Parse(subject, "Bait");
+            Array list = Array.CreateInstance(subject, 1);
+            list.SetValue(bait, 0);
+            MethodInfo many = subjects.GetMethod("Of", All, null, new[] { subject.MakeArrayType() }, null);
+            object filter = single.Invoke(null, new[] { bait });
+            Check(filter.Equals(many.Invoke(null, new object[] { list })) &&
+                (bool)subjects.GetMethod("Fits", All, null, new[] { subject }, null).Invoke(filter, new[] { bait }),
+                "both Subjects.Of overloads produce the same bait refund filter");
+        }
+
         MethodInfo useAmmo = pov.GetType("PassiveTree.CraftFisher+Attack_UseAmmo", true).GetMethod("Prefix", All);
         if (useAmmo.GetParameters().Length == 4)
         {
@@ -159,6 +174,20 @@ internal static class PathOfValheimanContractProbe
             string before = Fingerprint(method);
             method.Body.Instructions.First(i => i.OpCode == OpCodes.Ldc_R4).Operand = 0.5f;
             Check(Fingerprint(method) != before, "SetCatch refund policy change changes production fingerprint");
+        }, false);
+
+        Mutated(povPath, scratch, "refund-free-bait", definition =>
+        {
+            MethodDefinition method = Method(definition, "PassiveTree.Fishing/FishingFloat_SetCatch", "Postfix");
+            Instruction branch = method.Body.Instructions.Single(i => i.Operand is MethodReference call &&
+                call.DeclaringType.FullName == "PassiveTree.CraftFisher" && call.Name == "Free").Next;
+            Check(branch.OpCode == OpCodes.Brfalse_S || branch.OpCode == OpCodes.Brfalse, "SetCatch tests free bait before refund");
+            branch.OpCode = OpCodes.Brtrue;
+        }, false);
+
+        Mutated(povPath, scratch, "wrong-refund-state-binding", definition =>
+        {
+            Method(definition, "PassiveTree.Fishing/FishingFloat_SetCatch", "Postfix").Parameters[2].Name = "__result";
         }, false);
 
         Mutated(povPath, scratch, "native-stat-identifier", definition =>
@@ -273,6 +302,12 @@ internal static class PathOfValheimanContractProbe
         }
 
         Check((bool)validate.Invoke(null, null), "complete real-method registration metadata is accepted");
+        Spec refund = specs.Single(s => s.TargetName == "SetCatch" && s.Postfix);
+        PatchManager.ToPatchInfo(refund.Target).RemovePostfix(PovGuid);
+        Check(!(bool)validate.Invoke(null, null), "missing SetCatch refund patch is rejected");
+        Register(refund, PovGuid, true);
+        Check((bool)validate.Invoke(null, null), "restored SetCatch refund patch is accepted");
+
         Spec useAmmo = specs.Single(s => s.TargetName == "UseAmmo");
         PatchInfo useInfo = PatchManager.ToPatchInfo(useAmmo.Target);
         useInfo.RemovePrefix(PovGuid);
